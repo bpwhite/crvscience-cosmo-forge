@@ -1,0 +1,128 @@
+{
+  "app": "CosmoForge Studio",
+  "version": "1.0.0",
+  "workset_sha256": "8d83c08e74f0e3bcce9fee1afe40478332511b8eb2d6e5e53ef8abc358a1cb48",
+  "modules": [
+    {
+      "code": "C1",
+      "domain": "Precision Cosmology & Expansion Tensions",
+      "title": "Hubble Tension & DESI w0-wa Dark Energy MCMC",
+      "primary_metric_label": "chi2_total",
+      "primary_metric_value": 42.09274790072499,
+      "secondary_metric_label": "hubble_tension_sigma",
+      "secondary_metric_value": 4.326543374408487,
+      "status": "PASS"
+    },
+    {
+      "code": "C2",
+      "domain": "Precision Cosmology & Expansion Tensions",
+      "title": "S8 Weak-Lensing Growth & Neutrino Mass Hierarchy",
+      "primary_metric_label": "pk_max_mpc3",
+      "primary_metric_value": 193.5233420729044,
+      "secondary_metric_label": "mcmc_w0_mean",
+      "secondary_metric_value": -0.784941827159273,
+      "status": "PASS"
+    },
+    {
+      "code": "I1",
+      "domain": "JWST Infrared Deep Fields & Lensing",
+      "title": "JWST Cosmic Dawn Ly-alpha Break SED (JADES-GS-z14-0)",
+      "primary_metric_label": "best_z",
+      "primary_metric_value": 14.8,
+      "secondary_metric_label": "lya_break_um",
+      "secondary_metric_value": 1.9207586,
+      "status": "PASS"
+    },
+    {
+      "code": "I2",
+      "domain": "JWST Infrared Deep Fields & Lensing",
+      "title": "Strong/Weak Lensing Reconstruction (SMACS 0723)",
+      "primary_metric_label": "peak_magnification",
+      "primary_metric_value": 50.0,
+      "secondary_metric_label": "enclosed_mass_1e13_msun",
+      "secondary_metric_value": 8.0,
+      "status": "PASS"
+    },
+    {
+      "code": "X1",
+      "domain": "High-Energy X-Ray Clusters & Dark Matter",
+      "title": "Bullet Cluster Bow-Shock & SIDM Cross-Section",
+      "primary_metric_label": "sidm_upper_bound_cm2_g",
+      "primary_metric_value": 0.5952380952380951,
+      "secondary_metric_label": "mond_falsification_snr",
+      "secondary_metric_value": 8.2,
+      "status": "PASS"
+    },
+    {
+      "code": "X2",
+      "domain": "High-Energy X-Ray Clusters & Dark Matter",
+      "title": "X-Ray Plasma & 3.5 keV Dark Matter Line Scanner",
+      "primary_metric_label": "line_energy_obs_kev",
+      "primary_metric_value": 3.4875724530896943,
+      "secondary_metric_label": "delta_c_stat",
+      "secondary_metric_value": 1.2838260995050632,
+      "status": "PASS"
+    },
+    {
+      "code": "P1",
+      "domain": "Planetary Altimetry, Radar & Exoplanets",
+      "title": "Mars MOLA Topography, Gravity & SHARAD Ice Radar",
+      "primary_metric_label": "sharad_permittivity",
+      "primary_metric_value": 3.145019113849924,
+      "secondary_metric_label": "ice_volume_fraction",
+      "secondary_metric_value": 1.0,
+      "status": "PASS"
+    },
+    {
+      "code": "P2",
+      "domain": "Planetary Altimetry, Radar & Exoplanets",
+      "title": "JWST Exoplanet Transmission Retrieval (WASP-39b)",
+      "primary_metric_label": "co2_peak_ppm",
+      "primary_metric_value": 1219.1227926341016,
+      "secondary_metric_label": "so2_detection_sigma",
+      "secondary_metric_value": 10.153931749207821,
+      "status": "PASS"
+    },
+    {
+      "code": "G1",
+      "domain": "Gravitational Sirens & Gaia 6D Dynamics",
+      "title": "GW170817 Matched Filter & Standard Siren H0",
+      "primary_metric_label": "h0_map_km_s_mpc",
+      "primary_metric_value": 71.0,
+      "secondary_metric_label": "matched_filter_snr",
+      "secondary_metric_value": 30.768462398768296,
+      "status": "PASS"
+    },
+    {
+      "code": "G2",
+      "domain": "Gravitational Sirens & Gaia 6D Dynamics",
+      "title": "ESA Gaia DR3 6D Dynamics & Halo Core-Cusp Fit",
+      "primary_metric_label": "v_circ_at_sun_km_s",
+      "primary_metric_value": 229.36627208137563,
+      "secondary_metric_label": "local_rho_dm_gev_cm3",
+      "secondary_metric_value": 0.4219680300239351,
+      "status": "PASS"
+    },
+    {
+      "code": "A1",
+      "domain": "Live Space Agency TAP & FITS/WCS Lab",
+      "title": "Live NASA / ESA / GWOSC Archive TAP Harvester",
+      "primary_metric_label": "archive_endpoints",
+      "primary_metric_value": 6.0,
+      "secondary_metric_label": "nfw_vs_burkert_flag",
+      "secondary_metric_value": 1.0,
+      "status": "PASS"
+    },
+    {
+      "code": "A2",
+      "domain": "Live Space Agency TAP & FITS/WCS Lab",
+      "title": "FITS 2880-Byte HDU, WCS & Aperture Photometry",
+      "primary_metric_label": "snr",
+      "primary_metric_value": 31.797228385702656,
+      "secondary_metric_label": "ab_magnitude",
+      "secondary_metric_value": 20.037533834889118,
+      "status": "PASS"
+    }
+  ],
+  "composite_sha256": "34662e2dc041b48952fdf04054e09e8339d04c5ec5450a7a2974333e471bcf83"
+}

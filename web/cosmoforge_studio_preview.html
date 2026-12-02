@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>CosmoForge Studio v1.0.0 — Computational Astrophysics & Cosmology Workbench</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1600px;
+      height: 1000px;
+      overflow: hidden;
+      background: #0b1120;
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+    .app-shell {
+      display: grid;
+      grid-template-rows: 40px 30px 1fr 28px;
+      width: 1600px;
+      height: 1000px;
+      background: #0d1321;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 18px;
+      background: #111827;
+      border-bottom: 1px solid #1e293b;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      color: #38bdf8;
+    }
+    .menu-items {
+      display: flex;
+      gap: 16px;
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-left: 20px;
+    }
+    .badge-pill {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .module-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 14px;
+      background: #0f172a;
+      border-bottom: 1px solid #1e293b;
+      font-size: 11px;
+    }
+    .tab {
+      padding: 3px 9px;
+      border-radius: 5px;
+      color: #94a3b8;
+      background: #172033;
+      border: 1px solid #24324d;
+    }
+    .tab.active {
+      color: #0b1120;
+      background: #38bdf8;
+      border-color: #38bdf8;
+      font-weight: 700;
+    }
+    .workspace {
+      display: grid;
+      grid-template-columns: 300px 1fr 330px;
+      gap: 0;
+      height: 100%;
+    }
+    .dock-left, .dock-right {
+      background: #101829;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .dock-left { border-right: 1px solid #1e293b; }
+    .dock-right { border-left: 1px solid #1e293b; }
+    .dock-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #7dd3fc;
+      margin-bottom: 2px;
+    }
+    .panel-card {
+      background: #0b1220;
+      border: 1px solid #23314d;
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .panel-card h3 {
+      font-size: 12px;
+      font-weight: 600;
+      color: #f8fafc;
+      margin-bottom: 8px;
+    }
+    .param-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      color: #cbd5e1;
+      margin-bottom: 6px;
+    }
+    .slider-track {
+      width: 100%;
+      height: 6px;
+      background: #1e293b;
+      border-radius: 99px;
+      margin-bottom: 8px;
+      position: relative;
+      overflow: hidden;
+    }
+    .slider-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+      border-radius: 99px;
+    }
+    .btn-primary {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: linear-gradient(90deg, #0284c7, #2563eb);
+      color: #ffffff;
+      font-size: 11.5px;
+      font-weight: 700;
+      text-align: center;
+      border: 1px solid #38bdf8;
+    }
+    .center-stage {
+      display: grid;
+      grid-template-rows: 36px 1fr 250px;
+      gap: 10px;
+      padding: 12px 14px;
+      background: #0b1120;
+    }
+    .stage-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #11192c;
+      border: 1px solid #23314d;
+      border-radius: 7px;
+      padding: 0 12px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #f8fafc;
+    }
+    .canvas-card {
+      background: #0a101d;
+      border: 1px solid #2a3b5e;
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+    }
+    .canvas-subgrid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .metric-line {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      padding: 4px 0;
+      border-bottom: 1px solid #162138;
+    }
+    .metric-line:last-child { border-bottom: none; }
+    .metric-val {
+      font-family: "JetBrains Mono", Consolas, monospace;
+      color: #38bdf8;
+      font-weight: 600;
+    }
+    .metric-val.amber { color: #fbbf24; }
+    .metric-val.emerald { color: #34d399; }
+    .metric-val.violet { color: #c084fc; }
+    .statusbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      background: #111827;
+      border-top: 1px solid #1e293b;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+    .mono { font-family: "JetBrains Mono", Consolas, monospace; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div class="topbar">
+      <div style="display:flex;align-items:center;">
+        <div class="brand">
+          <svg width="20" height="20" viewBox="0 0 64 64">
+            <rect x="4" y="4" width="56" height="56" rx="14" fill="#131c36" stroke="#38bdf8" stroke-width="2.5"/>
+            <circle cx="32" cy="32" r="17" fill="none" stroke="#38bdf8" stroke-width="3" stroke-dasharray="34 8 18 6"/>
+            <path d="M18 42 A18 18 0 0 0 46 22" fill="none" stroke="#fbbf24" stroke-width="2.6"/>
+            <circle cx="32" cy="32" r="4.2" fill="#e0f2fe"/>
+          </svg>
+          COSMOFORGE STUDIO v1.0.0
+        </div>
+        <div class="menu-items">
+          <span>File</span><span>Domains</span><span>View</span><span>MCMC &amp; GPU</span><span>Help (F1)</span>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <span class="badge-pill">6 Domains • 12 Modules</span>
+        <span class="badge-pill">Safe Rust • CPU + wgpu</span>
+        <span class="badge-pill" style="color:#fbbf24;border-color:rgba(251,191,36,0.4);background:rgba(251,191,36,0.1);">Ctrl+K Palette</span>
+      </div>
+    </div>
+
+    <div class="module-tabs">
+      <span class="tab active">C1 Hubble &amp; DESI BAO</span>
+      <span class="tab">C2 Matter P(k) &amp; Neutrinos</span>
+      <span class="tab">I1 JADES-GS-z14-0</span>
+      <span class="tab">I2 SMACS 0723 Lensing</span>
+      <span class="tab">X1 Bullet Cluster SIDM</span>
+      <span class="tab">X2 3.55 keV Scan</span>
+      <span class="tab">P1 Mars MOLA/SHARAD</span>
+      <span class="tab">P2 WASP-39b JWST</span>
+      <span class="tab">G1 GW170817 Siren</span>
+      <span class="tab">G2 Gaia DR3 Halo</span>
+      <span class="tab">A1 IVOA TAP</span>
+      <span class="tab">A2 FITS/WCS</span>
+    </div>
+
+    <div class="workspace">
+      <div class="dock-left">
+        <div class="dock-title">Cosmological Priors &amp; Solver Controls</div>
+
+        <div class="panel-card">
+          <h3>CPL w0–wa Friedmann Model</h3>
+          <div class="param-row"><span>Hubble H0</span><span class="mono" style="color:#38bdf8;">67.36 km/s/Mpc</span></div>
+          <div class="slider-track"><div class="slider-fill" style="width:41%"></div></div>
+          <div class="param-row"><span>Matter Density Omega_m</span><span class="mono" style="color:#38bdf8;">0.3150</span></div>
+          <div class="slider-track"><div class="slider-fill" style="width:45%"></div></div>
+          <div class="param-row"><span>Dark Energy w0</span><span class="mono" style="color:#fbbf24;">-1.000</span></div>
+          <div class="slider-track"><div class="slider-fill" style="width:50%"></div></div>
+          <div class="param-row"><span>Evolution wa</span><span class="mono" style="color:#fbbf24;">0.000</span></div>
+          <div class="slider-track"><div class="slider-fill" style="width:66%"></div></div>
+          <div class="param-row"><span>Sound Horizon r_d</span><span class="mono">147.09 Mpc</span></div>
+          <div class="param-row"><span>Sum m_nu</span><span class="mono">0.060 eV</span></div>
+        </div>
+
+        <div class="panel-card">
+          <h3>Rayon Affine Ensemble MCMC</h3>
+          <div class="param-row"><span>Walkers x Steps</span><span class="mono">48 x 500</span></div>
+          <div class="param-row"><span>Dataset Anchor</span><span class="mono">DESI+CMB+SN</span></div>
+          <div style="margin-top:6px;" class="btn-primary">Run Parallel Stretch-Move Chain</div>
+        </div>
+
+        <div class="panel-card">
+          <h3>Active Instrument Anchors</h3>
+          <div class="metric-line"><span>DESI DR1 BAO Tracers</span><span class="metric-val">7 bins</span></div>
+          <div class="metric-line"><span>JWST NIRCam z14 SED</span><span class="metric-val amber">z = 14.18</span></div>
+          <div class="metric-line"><span>SMACS 0723 Lens R_E</span><span class="metric-val violet">23.97"</span></div>
+          <div class="metric-line"><span>Bullet Cluster Shock</span><span class="metric-val emerald">M = 2.95</span></div>
+          <div class="metric-line"><span>WASP-39b Photochemistry</span><span class="metric-val">SO2 + CO2</span></div>
+          <div class="metric-line"><span>GW170817 + NGC 4993</span><span class="metric-val amber">40.0 Mpc</span></div>
+        </div>
+      </div>
+
+      <div class="center-stage">
+        <div class="stage-header">
+          <span>[C1] DESI 2024 DR1 BAO + Planck 2018 Distance-Redshift &amp; Hubble Tension Solver</span>
+          <span class="mono" style="font-size:11px;color:#7dd3fc;">Open Problem: 4.33-sigma H0 Tension &amp; Evolving Dark Energy</span>
+        </div>
+
+        <div class="canvas-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <span style="font-size:12px;font-weight:600;color:#e2e8f0;">Transverse Comoving BAO Distance D_M(z) / r_d vs. Redshift z</span>
+            <span class="mono" style="font-size:11px;color:#fbbf24;">Points: DESI 2024 DR1 (LRG1..QSO) • Curve: CPL Friedmann Quadrature</span>
+          </div>
+          <svg width="914" height="465" viewBox="0 0 914 465" style="width:100%;height:100%;">
+            <rect x="0" y="0" width="914" height="465" rx="6" fill="#080d1a"/>
+            <!-- Gridlines -->
+            <g stroke="#18243c" stroke-width="1">
+              <line x1="64" y1="35" x2="64" y2="420"/>
+              <line x1="64" y1="420" x2="885" y2="420"/>
+              <line x1="64" y1="324" x2="885" y2="324" stroke-dasharray="4 4"/>
+              <line x1="64" y1="228" x2="885" y2="228" stroke-dasharray="4 4"/>
+              <line x1="64" y1="132" x2="885" y2="132" stroke-dasharray="4 4"/>
+              <line x1="64" y1="36" x2="885" y2="36" stroke-dasharray="4 4"/>
+              <line x1="228" y1="35" x2="228" y2="420" stroke-dasharray="4 4"/>
+              <line x1="392" y1="35" x2="392" y2="420" stroke-dasharray="4 4"/>
+              <line x1="556" y1="35" x2="556" y2="420" stroke-dasharray="4 4"/>
+              <line x1="720" y1="35" x2="720" y2="420" stroke-dasharray="4 4"/>
+            </g>
+            <!-- Axes labels -->
+            <g fill="#94a3b8" font-size="11" font-family="JetBrains Mono, monospace">
+              <text x="55" y="424" text-anchor="end">0</text>
+              <text x="55" y="328" text-anchor="end">10</text>
+              <text x="55" y="232" text-anchor="end">20</text>
+              <text x="55" y="136" text-anchor="end">30</text>
+              <text x="55" y="42" text-anchor="end">40</text>
+              <text x="64" y="440" text-anchor="middle">0.0</text>
+              <text x="228" y="440" text-anchor="middle">0.5</text>
+              <text x="392" y="440" text-anchor="middle">1.0</text>
+              <text x="556" y="440" text-anchor="middle">1.5</text>
+              <text x="720" y="440" text-anchor="middle">2.0</text>
+              <text x="885" y="440" text-anchor="middle">2.5</text>
+            </g>
+            <!-- Smooth Planck LCDM curve -->
+            <polyline fill="none" stroke="#38bdf8" stroke-width="3"
+              points="64,420 97,392 130,365 163,340 196,315 228,292 261,270 294,250 327,231 360,213 392,197 425,182 458,167 491,154 524,141 556,130 589,119 622,108 655,99 688,90 720,81 753,73 786,66 819,59 852,52 872,48"/>
+            <!-- DESI DR1 empirical BAO points (z, DM/rd): (0.51,13.62), (0.71,16.85), (0.93,21.71), (1.32,27.79), (2.33,39.71) -->
+            <g stroke="#fbbf24" stroke-width="2">
+              <line x1="231" y1="286" x2="231" y2="294"/><circle cx="231" cy="290" r="4.5" fill="#fbbf24"/>
+              <line x1="297" y1="254" x2="297" y2="262"/><circle cx="297" cy="258" r="4.5" fill="#fbbf24"/>
+              <line x1="369" y1="208" x2="369" y2="216"/><circle cx="369" cy="212" r="4.5" fill="#fbbf24"/>
+              <line x1="497" y1="146" x2="497" y2="160"/><circle cx="497" cy="153" r="4.5" fill="#fbbf24"/>
+              <line x1="829" y1="30" x2="829" y2="48"/><circle cx="829" cy="39" r="4.5" fill="#fbbf24"/>
+            </g>
+            <!-- Callout -->
+            <rect x="612" y="340" width="252" height="62" rx="6" fill="#0f172a" stroke="#243554"/>
+            <text x="626" y="362" fill="#e2e8f0" font-size="11.5" font-weight="600">DESI DR1 Posterior (w0–wa)</text>
+            <text x="626" y="381" fill="#38bdf8" font-size="11" font-family="JetBrains Mono, monospace">chi2_bao = 11.4 | H0 = 67.36</text>
+            <text x="626" y="396" fill="#fbbf24" font-size="11" font-family="JetBrains Mono, monospace">t_0 = 13.797 Gyr | S8 = 0.832</text>
+          </svg>
+        </div>
+
+        <div class="canvas-subgrid">
+          <div class="canvas-card" style="padding:10px;">
+            <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+              <span style="font-size:11.5px;font-weight:600;">[I2] SMACS J0723.3-7327 Strong Lensing kappa(theta)</span>
+              <span class="mono" style="font-size:10.5px;color:#c084fc;">2D FFT Kaiser-Squires</span>
+            </div>
+            <svg width="440" height="200" viewBox="0 0 440 200" style="width:100%;height:100%;">
+              <defs>
+                <radialGradient id="lensGlow" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#f8fafc"/>
+                  <stop offset="18%" stop-color="#fbbf24"/>
+                  <stop offset="48%" stop-color="#9333ea" stop-opacity="0.7"/>
+                  <stop offset="100%" stop-color="#070b14"/>
+                </radialGradient>
+              </defs>
+              <rect x="0" y="0" width="440" height="200" rx="6" fill="#070b14"/>
+              <circle cx="220" cy="100" r="88" fill="url(#lensGlow)"/>
+              <ellipse cx="220" cy="100" rx="64" ry="52" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-dasharray="28 12"/>
+              <path d="M 148 92 A 74 58 0 0 1 258 46" fill="none" stroke="#fbbf24" stroke-width="4" stroke-linecap="round"/>
+              <path d="M 284 114 A 72 56 0 0 1 182 152" fill="none" stroke="#fbbf24" stroke-width="3.5" stroke-linecap="round"/>
+              <circle cx="295" cy="68" r="14" fill="rgba(56,189,248,0.22)" stroke="#7dd3fc" stroke-width="1"/>
+              <text x="14" y="22" fill="#cbd5e1" font-size="11" font-family="JetBrains Mono, monospace">R_E = 23.97" • M(&lt;128 kpc) = 8.00e13 M_sun</text>
+              <text x="14" y="186" fill="#fbbf24" font-size="11" font-family="JetBrains Mono, monospace">Peak mu = 50.0x • Tangential Einstein Arcs</text>
+            </svg>
+          </div>
+
+          <div class="canvas-card" style="padding:10px;">
+            <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+              <span style="font-size:11.5px;font-weight:600;">[P2] JWST WASP-39b &amp; [X1] Bullet Cluster Diagnostics</span>
+              <span class="mono" style="font-size:10.5px;color:#34d399;">MIRI + Chandra</span>
+            </div>
+            <svg width="440" height="200" viewBox="0 0 440 200" style="width:100%;height:100%;">
+              <rect x="0" y="0" width="440" height="200" rx="6" fill="#070b14"/>
+              <line x1="36" y1="165" x2="420" y2="165" stroke="#1e293b"/>
+              <line x1="36" y1="20" x2="36" y2="165" stroke="#1e293b"/>
+              <polyline fill="none" stroke="#34d399" stroke-width="2.5"
+                points="40,140 65,126 90,112 115,138 140,106 165,136 190,94 215,134 240,115 265,98 290,54 315,102 340,122 365,104 390,118 415,130"/>
+              <circle cx="290" cy="54" r="5" fill="#fbbf24"/>
+              <circle cx="240" cy="115" r="4" fill="#38bdf8"/>
+              <text x="298" y="49" fill="#fbbf24" font-size="10.5" font-family="JetBrains Mono, monospace">CO2 1219 ppm</text>
+              <text x="200" y="96" fill="#38bdf8" font-size="10.5" font-family="JetBrains Mono, monospace">SO2 4.05um (10.15s)</text>
+              <text x="48" y="34" fill="#cbd5e1" font-size="11" font-family="JetBrains Mono, monospace">SIDM sigma/m &lt; 0.60 cm^2/g • MOND 8.20s</text>
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="dock-right">
+        <div class="dock-title">Multi-Messenger Empirical Telemetry</div>
+
+        <div class="panel-card">
+          <h3>Cosmology &amp; Tension Metrics</h3>
+          <div class="metric-line"><span>H0 (Planck 2018)</span><span class="metric-val">67.36 km/s/Mpc</span></div>
+          <div class="metric-line"><span>Total chi2 (DESI+CMB)</span><span class="metric-val">42.09</span></div>
+          <div class="metric-line"><span>Hubble Tension vs SH0ES</span><span class="metric-val amber">4.33 sigma</span></div>
+          <div class="metric-line"><span>MCMC Posterior w0 Mean</span><span class="metric-val">-0.785</span></div>
+        </div>
+
+        <div class="panel-card">
+          <h3>High-z IR &amp; X-Ray Clusters</h3>
+          <div class="metric-line"><span>JADES-GS-z14-0 z_best</span><span class="metric-val amber">14.80</span></div>
+          <div class="metric-line"><span>Ly-alpha Break lambda</span><span class="metric-val">1.921 um</span></div>
+          <div class="metric-line"><span>SMACS 0723 Peak mu</span><span class="metric-val violet">50.0x</span></div>
+          <div class="metric-line"><span>SIDM sigma/m Bound</span><span class="metric-val emerald">&lt; 0.60 cm^2/g</span></div>
+          <div class="metric-line"><span>3.49 keV Delta C-stat</span><span class="metric-val">1.28</span></div>
+        </div>
+
+        <div class="panel-card">
+          <h3>Planetary, GW &amp; Milky Way</h3>
+          <div class="metric-line"><span>SHARAD Ice Permittivity</span><span class="metric-val">eps_r = 3.15 (100%)</span></div>
+          <div class="metric-line"><span>WASP-39b SO2 SNR</span><span class="metric-val emerald">10.15 sigma</span></div>
+          <div class="metric-line"><span>GW170817 H0 MAP</span><span class="metric-val amber">71.0 km/s/Mpc</span></div>
+          <div class="metric-line"><span>Gaia V_c(R_sun)</span><span class="metric-val">229.4 km/s</span></div>
+          <div class="metric-line"><span>FITS Aperture m_AB</span><span class="metric-val">20.04 mag (SNR 31.8)</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="statusbar">
+      <span>Ready — Grounded Planck 2018 + DESI 2024 DR1 + JWST + Chandra + MOLA + LVK baseline active.</span>
+      <span class="mono">Offline Suite: 32 passed, 0 failed • Digest SHA-256 Verified</span>
+    </div>
+  </div>
+</body>
+</html>

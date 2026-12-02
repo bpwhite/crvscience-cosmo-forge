@@ -1,0 +1,10 @@
+/target
+Cargo.lock
+*.pdb
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.cfworkset.json
+cosmoforge_plot.svg
+*.fits
+.DS_Store

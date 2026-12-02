@@ -1,0 +1,29 @@
+\documentclass[10pt,letterpaper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=0.65in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+\title{\textbf{CosmoForge Studio: Multithreaded Safe-Rust Computational Astrophysics, Cosmology, and Multi-Messenger Observatory Workbench Across Six Domains and Twelve Modules}}
+\author{Bryan P. White (ORCID: \href{https://orcid.org/0000-0003-4191-3511}{0000-0003-4191-3511}) \\ CRV Science Labs \\ \small CRV Science Apps Hub: \url{https://crvscience.com/apps} \\ \small DOI: \href{https://doi.org/10.5281/zenodo.24757741}{10.5281/zenodo.24757741}}
+\date{November 2026 \\ \small Preprint ID: APP-PREPRINT-26 (v1.0.0 Software Preprint) \\ \small Categories: astro-ph.IM \textbullet{} astro-ph.CO \textbullet{} astro-ph.GA}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+CosmoForge Studio (v1.0.0) is an open-source, pure safe-Rust desktop and CLI computational astrophysics workstation unifying twelve analytical solvers across precision cosmology, JWST infrared imaging and strong lensing, X-ray galaxy clusters, planetary radar and exoplanet transmission spectra, gravitational-wave standard sirens, and 2880-byte FITS/WCS photometry. Using Rayon parallel ensemble MCMC, 2D FFT Kaiser-Squires convergence inversion, optional wgpu compute shaders, SQLite WAL persistence, and offline SHA-256 verification digests, all 32 release tests pass without unsafe blocks or production panics.
+\end{abstract}
+
+\section{Background and Software Architecture}
+Safe-Rust 12-module computational astrophysics workstation spanning DESI 2024 BAO MCMC, matter power spectra, JWST cosmic dawn \& SMACS 0723 lensing, Bullet Cluster shocks, Mars MOLA/SHARAD radar, WASP-39b spectra, GW170817 sirens, Gaia DR3 halos, and 2880-byte FITS/WCS photometry. Open-source code, documentation, and peer applications are indexed on the CRV Science Apps hub at \url{https://crvscience.com/apps}.
+
+\section{Headless Validation Summary}
+All headless integration tests were executed via \texttt{cargo test} and archived directly inside the public repository.
+
+\begin{thebibliography}{10}
+
+\end{thebibliography}
+\end{document}

@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use CosmoForge Studio in academic research, please cite the Zenodo Concept DOI below."
+type: software
+title: "CosmoForge Studio: Multithreaded Safe-Rust Computational Astrophysics, Cosmology, and Multi-Messenger Observatory Workbench"
+version: 1.0.0
+date-released: "2026-12-02"
+license: GPL-3.0-or-later
+repository-code: "https://github.com/bpwhite/crvscience-cosmo-forge"
+url: "https://crvscience.com/apps"
+doi: 10.5281/zenodo.24757741
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.24757741
+    description: "Zenodo Concept DOI (resolves to all versions)"
+authors:
+  - family-names: "White"
+    given-names: "Bryan P."
+    orcid: "https://orcid.org/0000-0003-4191-3511"
+    affiliation: "CRV Science Labs"
+keywords:
+  - computational-astrophysics
+  - observational-cosmology
+  - desi-bao
+  - gravitational-lensing
+  - multi-messenger-astronomy
+  - fits-wcs
+  - rust
