@@ -20,8 +20,9 @@
 
 use crate::agency_harvester::{execute_live_archive_query, SpaceArchiveEndpoint};
 use crate::cosmology::{
-    evaluate_cosmo_likelihood, matter_power_spectrum_pk, run_affine_ensemble_mcmc, BaoFitSummary,
-    CosmoParams, McmcPosteriorResult,
+    compute_cosmology_model_comparison, evaluate_cosmo_likelihood, format_cosmo_comparison_csv,
+    format_cosmo_comparison_json, format_mcmc_posterior_csv, matter_power_spectrum_pk,
+    run_affine_ensemble_mcmc, BaoFitSummary, CosmoParams, McmcPosteriorResult,
 };
 use crate::digest::{build_cross_domain_digest, digest_to_csv, digest_to_json};
 use crate::fits_io::{measure_aperture_photometry, AperturePhotometryResult, FitsImage2D};
@@ -531,6 +532,25 @@ impl eframe::App for CosmoForgeApp {
                         self.status_banner = "Wrote cosmoforge_digest.csv (all 12 modules)".to_string();
                         ui.close_menu();
                     }
+                    if ui.button("Export LCDM vs w0waCDM Model Comparison (.json)").clicked() {
+                        let cp = Self::cosmo_params_from(&self.state);
+                        let audit = compute_cosmology_model_comparison(&cp);
+                        let _ = std::fs::write("cosmoforge_cosmo_compare.json", format_cosmo_comparison_json(&audit));
+                        self.status_banner = format!("Wrote cosmoforge_cosmo_compare.json (max Wilks {:.2} sigma)", audit.max_wilks_sigma);
+                        ui.close_menu();
+                    }
+                    if ui.button("Export LCDM vs w0waCDM Model Comparison (.csv)").clicked() {
+                        let cp = Self::cosmo_params_from(&self.state);
+                        let audit = compute_cosmology_model_comparison(&cp);
+                        let _ = std::fs::write("cosmoforge_cosmo_compare.csv", format_cosmo_comparison_csv(&audit));
+                        self.status_banner = "Wrote cosmoforge_cosmo_compare.csv (5 datasets)".to_string();
+                        ui.close_menu();
+                    }
+                    if ui.button("Export MCMC Posterior & Diagnostics (.csv)").clicked() {
+                        let _ = std::fs::write("cosmoforge_mcmc_posterior.csv", format_mcmc_posterior_csv(&self.mcmc_post));
+                        self.status_banner = "Wrote cosmoforge_mcmc_posterior.csv (R_hat, ESS, quantiles)".to_string();
+                        ui.close_menu();
+                    }
                 });
 
                 ui.menu_button("Domains", |ui| {
@@ -741,6 +761,21 @@ impl eframe::App for CosmoForgeApp {
                     ui.label(format!("Hubble Tension vs SH0ES: {:.2} sigma", self.cosmo_fit.hubble_tension_sigma_vs_shoes));
                     ui.label(format!("S_8 = {:.3} ({:.2} sigma vs KiDS+DES)", self.cosmo_fit.s8_value, self.cosmo_fit.s8_tension_sigma_vs_kids_des));
                     ui.label(format!("Cosmic Age t_0: {:.3} Gyr", self.cosmo_fit.age_universe_gyr));
+                    let max_rhat = self.mcmc_post.split_r_hat.iter().copied().fold(1.0_f64, f64::max);
+                    let min_ess = self.mcmc_post.effective_sample_size.iter().copied().fold(f64::INFINITY, f64::min);
+                    ui.label(format!(
+                        "MCMC split-R_hat: {:.3} | min ESS: {:.0} | r(w0,wa): {:.2}",
+                        max_rhat,
+                        if min_ess.is_finite() { min_ess } else { 0.0 },
+                        self.mcmc_post.corr_matrix[2][3]
+                    ));
+                    ui.label(format!(
+                        "DETF Pivot z_p = {:.2} | w_p = {:.3} | H0 68% [{:.2}, {:.2}]",
+                        self.mcmc_post.pivot_redshift_zp,
+                        self.mcmc_post.pivot_w_p,
+                        self.mcmc_post.q16[0],
+                        self.mcmc_post.q84[0]
+                    ));
                     ui.separator();
                     ui.label(format!("JADES-GS-z14-0 Best z: {:.3} (Ly-a {:.3} um)", self.jades_fit.best_z, self.jades_fit.lya_break_obs_um));
                     ui.label(format!("SMACS 0723 Peak mu: {:.1}x | M(<R_E): {:.2}e13 M_sun", self.lens_field.peak_magnification, self.lens_field.enclosed_mass_1e13_msun));
@@ -952,17 +987,44 @@ impl eframe::App for CosmoForgeApp {
         if self.show_cmd_palette {
             let mut close_palette = false;
             let q = self.cmd_query.to_lowercase();
-            let matches: Vec<ModuleId> = ModuleId::ALL
+            #[derive(Clone, Copy)]
+            enum PaletteAction {
+                Module(ModuleId),
+                ExportCosmoCompareJson,
+                ExportCosmoCompareCsv,
+                ExportMcmcCsv,
+                RunMcmc,
+            }
+            let mut entries: Vec<(String, PaletteAction)> = ModuleId::ALL
                 .into_iter()
-                .filter(|m| {
-                    let line = format!("{} — {}", m.code(), m.title());
-                    q.is_empty() || line.to_lowercase().contains(&q)
-                })
+                .map(|m| (format!("{} — {}", m.code(), m.title()), PaletteAction::Module(m)))
+                .collect();
+            entries.push((
+                "Action — Run Parallel Affine Ensemble MCMC".to_string(),
+                PaletteAction::RunMcmc,
+            ));
+            entries.push((
+                "Export — LCDM vs w0waCDM Model Comparison (.json)".to_string(),
+                PaletteAction::ExportCosmoCompareJson,
+            ));
+            entries.push((
+                "Export — LCDM vs w0waCDM Model Comparison (.csv)".to_string(),
+                PaletteAction::ExportCosmoCompareCsv,
+            ));
+            entries.push((
+                "Export — MCMC Posterior, Split-R_hat & ESS (.csv)".to_string(),
+                PaletteAction::ExportMcmcCsv,
+            ));
+
+            let matches: Vec<(String, PaletteAction)> = entries
+                .into_iter()
+                .filter(|(label, _)| q.is_empty() || label.to_lowercase().contains(&q))
                 .collect();
 
             if !matches.is_empty() && self.cmd_selected >= matches.len() {
                 self.cmd_selected = matches.len() - 1;
             }
+            let mut chosen: Option<PaletteAction> = None;
             ctx.input(|i| {
                 if i.key_pressed(egui::Key::Escape) {
                     close_palette = true;
@@ -979,8 +1041,7 @@ impl eframe::App for CosmoForgeApp {
                         };
                     }
                     if i.key_pressed(egui::Key::Enter) {
-                        self.state.active_module = matches[self.cmd_selected];
-                        self.screen = AppScreen::Workstation;
+                        chosen = Some(matches[self.cmd_selected].1);
                         close_palette = true;
                     }
                 }
@@ -995,16 +1056,41 @@ impl eframe::App for CosmoForgeApp {
                     if resp.changed() {
                         self.cmd_selected = 0;
                     }
-                    for (idx, &m) in matches.iter().enumerate() {
-                        let line = format!("{} — {}", m.code(), m.title());
+                    for (idx, (line, action)) in matches.iter().enumerate() {
                         let is_sel = idx == self.cmd_selected;
-                        if ui.selectable_label(is_sel, &line).clicked() {
-                            self.state.active_module = m;
-                            self.screen = AppScreen::Workstation;
+                        if ui.selectable_label(is_sel, line).clicked() {
+                            chosen = Some(*action);
                             close_palette = true;
                         }
                     }
                 });
+            if let Some(act) = chosen {
+                match act {
+                    PaletteAction::Module(m) => {
+                        self.state.active_module = m;
+                        self.screen = AppScreen::Workstation;
+                    }
+                    PaletteAction::RunMcmc => {
+                        self.run_mcmc_chains();
+                    }
+                    PaletteAction::ExportCosmoCompareJson => {
+                        let cp = Self::cosmo_params_from(&self.state);
+                        let audit = compute_cosmology_model_comparison(&cp);
+                        let _ = std::fs::write("cosmoforge_cosmo_compare.json", format_cosmo_comparison_json(&audit));
+                        self.status_banner = format!("Wrote cosmoforge_cosmo_compare.json (max Wilks {:.2} sigma)", audit.max_wilks_sigma);
+                    }
+                    PaletteAction::ExportCosmoCompareCsv => {
+                        let cp = Self::cosmo_params_from(&self.state);
+                        let audit = compute_cosmology_model_comparison(&cp);
+                        let _ = std::fs::write("cosmoforge_cosmo_compare.csv", format_cosmo_comparison_csv(&audit));
+                        self.status_banner = "Wrote cosmoforge_cosmo_compare.csv (5 datasets)".to_string();
+                    }
+                    PaletteAction::ExportMcmcCsv => {
+                        let _ = std::fs::write("cosmoforge_mcmc_posterior.csv", format_mcmc_posterior_csv(&self.mcmc_post));
+                        self.status_banner = "Wrote cosmoforge_mcmc_posterior.csv (R_hat, ESS, quantiles)".to_string();
+                    }
+                }
+            }
             self.show_cmd_palette = open && !close_palette;
         }
 

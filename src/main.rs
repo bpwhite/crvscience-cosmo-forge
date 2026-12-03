@@ -20,7 +20,8 @@
 use clap::{Parser, Subcommand};
 use cosmoforge_studio::agency_harvester::{execute_live_archive_query, SpaceArchiveEndpoint};
 use cosmoforge_studio::cosmology::{
-    evaluate_cosmo_likelihood, run_affine_ensemble_mcmc, CosmoParams,
+    compute_cosmology_model_comparison, evaluate_cosmo_likelihood, format_cosmo_comparison_csv,
+    format_cosmo_comparison_json, format_mcmc_posterior_csv, run_affine_ensemble_mcmc, CosmoParams,
 };
 use cosmoforge_studio::digest::{build_cross_domain_digest, digest_to_csv, digest_to_json};
 use cosmoforge_studio::fits_io::{measure_aperture_photometry, FitsImage2D};
@@ -63,6 +64,19 @@ enum Commands {
         dataset: String,
         #[arg(long)]
         export_json: Option<PathBuf>,
+        #[arg(long)]
+        export_csv: Option<PathBuf>,
+    },
+    /// Compare flat LCDM (w0=-1, wa=0) vs CPL w0waCDM across all 5 canonical cosmological datasets.
+    CosmoCompare {
+        #[arg(long, default_value_t = -0.83)]
+        w0: f64,
+        #[arg(long, default_value_t = -0.75)]
+        wa: f64,
+        #[arg(long, default_value = "json")]
+        format: String,
+        #[arg(long)]
+        out: Option<PathBuf>,
     },
     Lens {
         #[arg(long, default_value_t = 128)]
@@ -146,7 +160,7 @@ fn main() {
                 println!("  [{:<2}] {:<48} | {}", m.code(), m.title(), m.open_problem());
             }
         }
-        Some(Commands::Mcmc { walkers, steps, dataset, export_json }) => {
+        Some(Commands::Mcmc { walkers, steps, dataset, export_json, export_csv }) => {
             let combo = match dataset.as_str() {
                 "planck" => CosmoDatasetCombo::Planck2018Base,
                 "desi-only" => CosmoDatasetCombo::DesiDr1BaoOnly,
@@ -160,13 +174,43 @@ fn main() {
             let fit = evaluate_cosmo_likelihood(&seed, combo, &desi_2024_dr1_bao_catalog());
             println!("Dataset: {} ({:.2} ms, acc {:.1}%)", combo.label(), t0.elapsed().as_secs_f64() * 1000.0, post.acceptance_rate * 100.0);
             println!(
-                "H0 = {:.2} +/- {:.2} | Omega_m = {:.4} +/- {:.4} | w0 = {:.3} +/- {:.3} | wa = {:.3} +/- {:.3} | BAO chi^2 = {:.2}",
-                post.mean[0], post.std_dev[0], post.mean[1], post.std_dev[1], post.mean[2], post.std_dev[2], post.mean[3], post.std_dev[3], fit.chi2_bao
+                "H0 = {:.2} +/- {:.2} [68% {:.2}..{:.2}, R_hat={:.3}, ESS={:.0}] | Omega_m = {:.4} +/- {:.4} | w0 = {:.3} +/- {:.3} | wa = {:.3} +/- {:.3} | r(w0,wa) = {:.3} | z_p = {:.2} (w_p = {:.3}) | BAO chi^2 = {:.2}",
+                post.mean[0], post.std_dev[0], post.q16[0], post.q84[0], post.split_r_hat[0], post.effective_sample_size[0],
+                post.mean[1], post.std_dev[1],
+                post.mean[2], post.std_dev[2],
+                post.mean[3], post.std_dev[3],
+                post.corr_matrix[2][3], post.pivot_redshift_zp, post.pivot_w_p, fit.chi2_bao
             );
             if let Some(path) = export_json {
                 if let Ok(js) = serde_json::to_string_pretty(&post) {
                     let _ = std::fs::write(&path, js);
                 }
+            }
+            if let Some(path) = export_csv {
+                let _ = std::fs::write(&path, format_mcmc_posterior_csv(&post));
+            }
+        }
+        Some(Commands::CosmoCompare { w0, wa, format, out }) => {
+            let params = CosmoParams { h0: 67.97, omega_m: 0.307, w0, wa, ..CosmoParams::default() };
+            let audit = compute_cosmology_model_comparison(&params);
+            let payload = if format.eq_ignore_ascii_case("csv") {
+                format_cosmo_comparison_csv(&audit)
+            } else {
+                format_cosmo_comparison_json(&audit)
+            };
+            if let Some(path) = out {
+                if let Err(e) = std::fs::write(&path, &payload) {
+                    eprintln!("Failed to write cosmo comparison '{}': {e}", path.display());
+                    std::process::exit(1);
+                }
+                println!(
+                    "Wrote LCDM vs w0waCDM comparison ({} datasets, max Wilks {:.2} sigma) to {}",
+                    audit.rows.len(),
+                    audit.max_wilks_sigma,
+                    path.display()
+                );
+            } else {
+                println!("{payload}");
             }
         }
         Some(Commands::Lens { grid, einstein_arcsec }) => {

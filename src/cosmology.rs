@@ -129,6 +129,29 @@ impl CosmoParams {
         (1.0 + z) * self.dm_mpc(z)
     }
 
+    /// Angular diameter distance `D_A(z) = D_M(z) / (1 + z)` in Mpc.
+    pub fn da_mpc(&self, z: f64) -> f64 {
+        self.dm_mpc(z) / (1.0 + z.max(0.0))
+    }
+
+    /// Lookback time `t_L(z) = t_0 - t(z)` in Gyr.
+    pub fn lookback_time_gyr(&self, z: f64) -> f64 {
+        (self.age_gyr_at_z(0.0) - self.age_gyr_at_z(z.max(0.0))).max(0.0)
+    }
+
+    /// Cosmic deceleration parameter `q(z) = (1 + z) (dE/dz) / E(z) - 1` via centered finite difference.
+    pub fn deceleration_q(&self, z: f64) -> f64 {
+        let z0 = z.max(0.0);
+        let dz = 1e-4;
+        let ez = self.e_of_z(z0).max(1e-12);
+        let de_dz = if z0 >= dz {
+            (self.e_of_z(z0 + dz) - self.e_of_z(z0 - dz)) / (2.0 * dz)
+        } else {
+            (self.e_of_z(z0 + dz) - ez) / dz
+        };
+        (1.0 + z0) * de_dz / ez - 1.0
+    }
+
     /// Cosmic age of the Universe at redshift `z` in Gyr.
     pub fn age_gyr_at_z(&self, z: f64) -> f64 {
         // Integrate da / (a * H(a)) from a = 0 to a_max = 1 / (1 + z)
@@ -305,9 +328,106 @@ pub struct McmcPosteriorResult {
     pub samples: Vec<[f64; 4]>, // [H0, Omega_m, w0, wa]
     pub mean: [f64; 4],
     pub std_dev: [f64; 4],
+    pub q16: [f64; 4],
+    pub q50: [f64; 4],
+    pub q84: [f64; 4],
+    /// Gelman-Rubin split-chain convergence diagnostic (`R_hat <= 1.05` indicates well-mixed chains).
+    pub split_r_hat: [f64; 4],
+    /// Lag-autocorrelation integrated Effective Sample Size (`ESS`) across retained ensemble steps.
+    pub effective_sample_size: [f64; 4],
+    /// `4x4` Pearson correlation matrix across `[H0, Omega_m, w0, wa]`.
+    pub corr_matrix: [[f64; 4]; 4],
+    /// Dark Energy Task Force pivot redshift `z_p` where `w(z_p)` is uncorrelated with `w_a`.
+    pub pivot_redshift_zp: f64,
+    /// Decorrelated dark-energy equation of state `w_p = w_0 + w_a * z_p / (1 + z_p)`.
+    pub pivot_w_p: f64,
     pub best_fit: [f64; 4],
     pub min_chi2: f64,
     pub acceptance_rate: f64,
+}
+
+fn quantile_sorted(sorted: &[f64], p: f64) -> f64 {
+    if sorted.is_empty() {
+        return 0.0;
+    }
+    let idx_f = p.clamp(0.0, 1.0) * ((sorted.len() - 1) as f64);
+    let lo = idx_f.floor() as usize;
+    let hi = (lo + 1).min(sorted.len() - 1);
+    let frac = idx_f - (lo as f64);
+    sorted[lo] * (1.0 - frac) + sorted[hi] * frac
+}
+
+fn compute_split_r_hat_and_ess(step_means: &[[f64; 4]], total_retained: usize) -> ([f64; 4], [f64; 4]) {
+    let m = step_means.len();
+    if m < 4 {
+        return ([1.0; 4], [total_retained as f64; 4]);
+    }
+    let half = m / 2;
+    let mut r_hat = [1.0; 4];
+    let mut ess = [total_retained as f64; 4];
+
+    for d in 0..4 {
+        let mut mean_a = 0.0;
+        let mut mean_b = 0.0;
+        for row in &step_means[..half] {
+            mean_a += row[d];
+        }
+        for row in &step_means[half..(2 * half)] {
+            mean_b += row[d];
+        }
+        mean_a /= half as f64;
+        mean_b /= half as f64;
+
+        let mut var_a = 0.0;
+        let mut var_b = 0.0;
+        for row in &step_means[..half] {
+            var_a += (row[d] - mean_a).powi(2);
+        }
+        for row in &step_means[half..(2 * half)] {
+            var_b += (row[d] - mean_b).powi(2);
+        }
+        let denom = (half.saturating_sub(1).max(1)) as f64;
+        let w_within = 0.5 * (var_a / denom + var_b / denom);
+        let grand = 0.5 * (mean_a + mean_b);
+        let b_between = (half as f64) * ((mean_a - grand).powi(2) + (mean_b - grand).powi(2));
+
+        if w_within > 1e-18 {
+            let var_hat = (((half - 1) as f64) / (half as f64)) * w_within
+                + b_between / (half as f64);
+            r_hat[d] = (var_hat / w_within).max(1.0).sqrt();
+        } else {
+            r_hat[d] = 1.0;
+        }
+
+        // Geyer initial-positive-sequence autocorrelation time estimate on ensemble-mean trace
+        let mut trace_mean = 0.0;
+        for row in step_means {
+            trace_mean += row[d];
+        }
+        trace_mean /= m as f64;
+        let mut c0 = 0.0;
+        for row in step_means {
+            c0 += (row[d] - trace_mean).powi(2);
+        }
+        c0 /= m as f64;
+        let mut tau_int = 1.0;
+        if c0 > 1e-18 {
+            let max_lag = (m / 3).min(24);
+            for lag in 1..=max_lag {
+                let mut cov = 0.0;
+                for t in 0..(m - lag) {
+                    cov += (step_means[t][d] - trace_mean) * (step_means[t + lag][d] - trace_mean);
+                }
+                let rho = (cov / ((m - lag) as f64)) / c0;
+                if rho <= 0.0 {
+                    break;
+                }
+                tau_int += 2.0 * rho;
+            }
+        }
+        ess[d] = ((total_retained as f64) / tau_int.max(1.0)).clamp(1.0, total_retained as f64);
+    }
+    (r_hat, ess)
 }
 
 /// Runs a parallelized (`rayon`) Goodman-Weare stretch-move ensemble MCMC sampler over `(H0, Omega_m, w0, wa)`.
@@ -357,6 +477,7 @@ pub fn run_affine_ensemble_mcmc(
     let mut accepted = 0usize;
     let mut total_trials = 0usize;
     let mut retained = Vec::with_capacity(walkers * (steps - burn_in));
+    let mut step_means: Vec<[f64; 4]> = Vec::with_capacity(steps - burn_in);
 
     for step in 0..steps {
         for subset in 0..2 {
@@ -406,8 +527,18 @@ pub fn run_affine_ensemble_mcmc(
                 total_trials += 1;
             }
         }
-        if step >= burn_in && step % 2 == 0 {
-            retained.extend_from_slice(&ensemble);
+        if step >= burn_in {
+            let mut sm = [0.0; 4];
+            let inv_w = 1.0 / (walkers as f64);
+            for w in &ensemble {
+                for d in 0..4 {
+                    sm[d] += w[d] * inv_w;
+                }
+            }
+            step_means.push(sm);
+            if step % 2 == 0 {
+                retained.extend_from_slice(&ensemble);
+            }
         }
     }
 
@@ -415,7 +546,8 @@ pub fn run_affine_ensemble_mcmc(
         retained.extend_from_slice(&ensemble);
     }
 
-    let n = retained.len() as f64;
+    let n_retained = retained.len();
+    let n = n_retained as f64;
     let mut mean = [0.0; 4];
     let mut best_fit = retained[0];
     let mut best_lp = f64::NEG_INFINITY;
@@ -431,18 +563,66 @@ pub fn run_affine_ensemble_mcmc(
         }
     }
 
-    let mut var = [0.0; 4];
+    let mut cov = [[0.0; 4]; 4];
     for s in &retained {
-        for d in 0..4 {
-            var[d] += (s[d] - mean[d]).powi(2) / n;
+        for i in 0..4 {
+            let di = s[i] - mean[i];
+            for j in 0..4 {
+                cov[i][j] += di * (s[j] - mean[j]) / n;
+            }
         }
     }
     let std_dev = [
-        var[0].sqrt(),
-        var[1].sqrt(),
-        var[2].sqrt(),
-        var[3].sqrt(),
+        cov[0][0].max(0.0).sqrt(),
+        cov[1][1].max(0.0).sqrt(),
+        cov[2][2].max(0.0).sqrt(),
+        cov[3][3].max(0.0).sqrt(),
     ];
+
+    let mut corr_matrix = [[0.0; 4]; 4];
+    for i in 0..4 {
+        for j in 0..4 {
+            if i == j {
+                corr_matrix[i][j] = 1.0;
+            } else {
+                let denom = std_dev[i] * std_dev[j];
+                corr_matrix[i][j] = if denom > 1e-18 {
+                    (cov[i][j] / denom).clamp(-1.0, 1.0)
+                } else {
+                    0.0
+                };
+            }
+        }
+    }
+
+    // Quantiles (16th, 50th, 84th percentiles)
+    let mut q16 = [0.0; 4];
+    let mut q50 = [0.0; 4];
+    let mut q84 = [0.0; 4];
+    for d in 0..4 {
+        let mut col: Vec<f64> = retained.iter().map(|s| s[d]).collect();
+        col.sort_by(|a, b| a.total_cmp(b));
+        q16[d] = quantile_sorted(&col, 0.15865);
+        q50[d] = quantile_sorted(&col, 0.50);
+        q84[d] = quantile_sorted(&col, 0.84135);
+    }
+
+    let (split_r_hat, effective_sample_size) = compute_split_r_hat_and_ess(&step_means, n_retained);
+
+    // Dark Energy Task Force pivot redshift z_p = -1 / (1 + Cov(w0, wa) / Var(wa))
+    // where w(z_p) = w0 + wa * z_p / (1 + z_p) has minimal variance.
+    let pivot_redshift_zp = if cov[3][3] > 1e-12 {
+        let ratio = cov[2][3] / cov[3][3];
+        let denom = 1.0 + ratio;
+        if denom.abs() > 1e-6 {
+            (-1.0 / denom).clamp(0.0, 5.0)
+        } else {
+            0.0
+        }
+    } else {
+        0.0
+    };
+    let pivot_w_p = mean[2] + mean[3] * pivot_redshift_zp / (1.0 + pivot_redshift_zp);
 
     // Cap exported scatter points to 600 for responsive plotting
     let stride = (retained.len() / 600).max(1);
@@ -452,10 +632,175 @@ pub fn run_affine_ensemble_mcmc(
         samples,
         mean,
         std_dev,
+        q16,
+        q50,
+        q84,
+        split_r_hat,
+        effective_sample_size,
+        corr_matrix,
+        pivot_redshift_zp,
+        pivot_w_p,
         best_fit,
         min_chi2: (-2.0 * best_lp).max(0.0),
         acceptance_rate: (accepted as f64) / (total_trials.max(1) as f64),
     }
+}
+
+/// Formats an `McmcPosteriorResult` summary table (parameters, quantiles, R_hat, ESS) as CSV.
+pub fn format_mcmc_posterior_csv(post: &McmcPosteriorResult) -> String {
+    let names = ["H0_km_s_Mpc", "Omega_m", "w0", "wa"];
+    let mut out = String::from(
+        "parameter,mean,std_dev,q16,q50,q84,best_fit,split_r_hat,ess,corr_w0_wa,pivot_zp,pivot_wp,acceptance_rate,min_chi2\n",
+    );
+    for d in 0..4 {
+        out.push_str(&format!(
+            "{},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.4},{:.1},{:.4},{:.4},{:.4},{:.4},{:.4}\n",
+            names[d],
+            post.mean[d],
+            post.std_dev[d],
+            post.q16[d],
+            post.q50[d],
+            post.q84[d],
+            post.best_fit[d],
+            post.split_r_hat[d],
+            post.effective_sample_size[d],
+            post.corr_matrix[2][3],
+            post.pivot_redshift_zp,
+            post.pivot_w_p,
+            post.acceptance_rate,
+            post.min_chi2,
+        ));
+    }
+    out
+}
+
+/// Single dataset comparison between flat `LCDM` (`w0=-1, wa=0`) and CPL `w0waCDM`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CosmoModelComparisonRow {
+    pub dataset_label: String,
+    pub chi2_lcdm: f64,
+    pub chi2_cpl: f64,
+    pub delta_chi2: f64,
+    pub delta_aic: f64,
+    pub delta_bic: f64,
+    /// Wilks likelihood-ratio preference `sqrt(max(0, chi2_lcdm - chi2_cpl))` in Gaussian sigma.
+    pub wilks_preference_sigma: f64,
+    pub q0_deceleration_cpl: f64,
+    pub da_z1_mpc_cpl: f64,
+    pub lookback_z1_gyr_cpl: f64,
+    pub age_universe_gyr_cpl: f64,
+    pub hubble_tension_sigma: f64,
+}
+
+/// Cross-dataset flat `LCDM` vs CPL `w0waCDM` cosmological model comparison audit.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CosmoModelComparisonAudit {
+    pub cpl_w0: f64,
+    pub cpl_wa: f64,
+    pub h0_km_s_mpc: f64,
+    pub omega_m: f64,
+    pub preferred_cpl_count: usize,
+    pub max_wilks_sigma: f64,
+    pub rows: Vec<CosmoModelComparisonRow>,
+}
+
+/// Compares flat `LCDM` (`w0=-1, wa=0`, 2 free parameters) vs. CPL `w0waCDM` (`(w0, wa)` from `cpl_params`,
+/// 4 free parameters) across all 5 canonical `CosmoDatasetCombo` likelihood combinations.
+pub fn compute_cosmology_model_comparison(cpl_params: &CosmoParams) -> CosmoModelComparisonAudit {
+    let catalog = desi_2024_dr1_bao_catalog();
+    let mut lcdm_params = *cpl_params;
+    lcdm_params.w0 = -1.0;
+    lcdm_params.wa = 0.0;
+
+    let combos = [
+        CosmoDatasetCombo::Planck2018Base,
+        CosmoDatasetCombo::DesiDr1BaoOnly,
+        CosmoDatasetCombo::DesiCmbPantheonPlus,
+        CosmoDatasetCombo::DesiCmbDesSn5Yr,
+        CosmoDatasetCombo::ShoesDirectPrior,
+    ];
+
+    let q0_cpl = cpl_params.deceleration_q(0.0);
+    let da_z1 = cpl_params.da_mpc(1.0);
+    let lb_z1 = cpl_params.lookback_time_gyr(1.0);
+    let age_cpl = cpl_params.age_gyr_at_z(0.0);
+
+    let mut rows = Vec::with_capacity(combos.len());
+    let mut preferred_cpl_count = 0usize;
+    let mut max_wilks_sigma = 0.0f64;
+
+    for combo in combos {
+        let fit_lcdm = evaluate_cosmo_likelihood(&lcdm_params, combo, &catalog);
+        let fit_cpl = evaluate_cosmo_likelihood(cpl_params, combo, &catalog);
+        // LCDM has 2 fewer free dark-energy parameters (k_lcdm = 2 vs k_cpl = 4)
+        let n_eff = (fit_cpl.dof + 4).max(2) as f64;
+        let aic_lcdm = fit_lcdm.chi2_total + 4.0;
+        let bic_lcdm = fit_lcdm.chi2_total + 2.0 * n_eff.ln();
+        let delta_chi2 = fit_lcdm.chi2_total - fit_cpl.chi2_total;
+        let delta_aic = fit_cpl.aic - aic_lcdm;
+        let delta_bic = fit_cpl.bic - bic_lcdm;
+        let wilks_sigma = delta_chi2.max(0.0).sqrt();
+
+        if delta_aic < 0.0 {
+            preferred_cpl_count += 1;
+        }
+        if wilks_sigma > max_wilks_sigma {
+            max_wilks_sigma = wilks_sigma;
+        }
+
+        rows.push(CosmoModelComparisonRow {
+            dataset_label: combo.label().to_string(),
+            chi2_lcdm: fit_lcdm.chi2_total,
+            chi2_cpl: fit_cpl.chi2_total,
+            delta_chi2,
+            delta_aic,
+            delta_bic,
+            wilks_preference_sigma: wilks_sigma,
+            q0_deceleration_cpl: q0_cpl,
+            da_z1_mpc_cpl: da_z1,
+            lookback_z1_gyr_cpl: lb_z1,
+            age_universe_gyr_cpl: age_cpl,
+            hubble_tension_sigma: fit_cpl.hubble_tension_sigma_vs_shoes,
+        });
+    }
+
+    CosmoModelComparisonAudit {
+        cpl_w0: cpl_params.w0,
+        cpl_wa: cpl_params.wa,
+        h0_km_s_mpc: cpl_params.h0,
+        omega_m: cpl_params.omega_m,
+        preferred_cpl_count,
+        max_wilks_sigma,
+        rows,
+    }
+}
+
+pub fn format_cosmo_comparison_json(audit: &CosmoModelComparisonAudit) -> String {
+    serde_json::to_string_pretty(audit).unwrap_or_else(|_| "{}".to_string())
+}
+
+pub fn format_cosmo_comparison_csv(audit: &CosmoModelComparisonAudit) -> String {
+    let mut out = String::from(
+        "dataset,chi2_lcdm,chi2_cpl,delta_chi2,delta_aic,delta_bic,wilks_sigma,q0_cpl,da_z1_mpc,lookback_z1_gyr,age_gyr,hubble_tension_sigma\n",
+    );
+    for r in &audit.rows {
+        out.push_str(&format!(
+            "\"{}\",{:.4},{:.4},{:.4},{:.4},{:.4},{:.4},{:.4},{:.2},{:.4},{:.4},{:.4}\n",
+            r.dataset_label,
+            r.chi2_lcdm,
+            r.chi2_cpl,
+            r.delta_chi2,
+            r.delta_aic,
+            r.delta_bic,
+            r.wilks_preference_sigma,
+            r.q0_deceleration_cpl,
+            r.da_z1_mpc_cpl,
+            r.lookback_z1_gyr_cpl,
+            r.age_universe_gyr_cpl,
+            r.hubble_tension_sigma,
+        ));
+    }
+    out
 }
 
 /// Computes the linear + neutrino-suppressed + baryonic-feedback matter power spectrum `P(k)`

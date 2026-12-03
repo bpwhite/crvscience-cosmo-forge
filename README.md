@@ -40,8 +40,11 @@ cargo run --release -- --skip-hub
 # List all 12 computational modules and open astrophysics problems
 cargo run --release -- list
 
-# Run Rayon affine-invariant ensemble MCMC on DESI 2024 + CMB + Pantheon+
-cargo run --release -- mcmc --walkers 64 --steps 500 --dataset desi-cmb-pantheon
+# Run Rayon affine-invariant ensemble MCMC on DESI 2024 + CMB + Pantheon+ (with split-R_hat, ESS, 68% CI & DETF pivot z_p/w_p)
+cargo run --release -- mcmc --walkers 64 --steps 500 --dataset desi-cmb-pantheon --export-csv mcmc_posterior.csv
+
+# Compare flat LCDM vs CPL w0waCDM across all 5 canonical cosmological datasets (Delta chi2/AIC/BIC & Wilks sigma)
+cargo run --release -- cosmo-compare --format json --out cosmo_compare.json
 
 # Generate deterministic cross-domain SHA-256 verification digest across all 12 modules
 cargo run --release -- digest --format json --out validation/cosmoforge_studio_validation_summary.json
@@ -56,7 +59,7 @@ See the full CLI reference and interactive hotkeys (`Ctrl+K`, `H`, `B`, `Z`, `F1
 
 - **User Guide & Hotkeys**: [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)
 - **Scientific & Numerical Methods**: [`docs/SCIENTIFIC_METHODS.md`](docs/SCIENTIFIC_METHODS.md)
-- **Headless Validation Report**: [`validation/README.md`](validation/README.md) (`32 passed; 0 failed` under `cargo test --offline --release` — 7 unit + 13 module validation + 12 integration tests; `#![forbid(unsafe_code)]`; `0` production `.unwrap()` calls)
+- **Headless Validation Report**: [`validation/README.md`](validation/README.md) (`34 passed; 0 failed` under `cargo test --release` — 9 unit + 13 module validation + 12 integration tests; `#![forbid(unsafe_code)]`; `0` production `.unwrap()` calls)
 - **Software Preprint Archive**: [`Preprints/README.md`](Preprints/README.md) (`APP-PREPRINT-26`)
 - **CRV Science Apps Hub**: [https://crvscience.com/apps](https://crvscience.com/apps)
 

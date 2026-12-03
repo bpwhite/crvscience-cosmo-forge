@@ -112,3 +112,69 @@ fn test_fits_2880_roundtrip_and_sqlite_slots() {
     let loaded = db.load_slot(2).expect("load slot 2").expect("present");
     assert_eq!(loaded.sha256_digest, ws.sha256_digest);
 }
+
+#[test]
+fn test_mcmc_convergence_diagnostics_and_csv_export() {
+    use crate::cosmology::{format_mcmc_posterior_csv, run_affine_ensemble_mcmc, CosmoParams};
+    use crate::models::CosmoDatasetCombo;
+
+    let seed = CosmoParams {
+        h0: 67.97,
+        omega_m: 0.307,
+        w0: -0.83,
+        wa: -0.75,
+        ..CosmoParams::default()
+    };
+    let post = run_affine_ensemble_mcmc(&seed, CosmoDatasetCombo::DesiCmbPantheonPlus, 24, 100);
+    for d in 0..4 {
+        assert!(post.split_r_hat[d].is_finite() && post.split_r_hat[d] >= 1.0);
+        assert!(post.effective_sample_size[d].is_finite() && post.effective_sample_size[d] >= 1.0);
+        assert!(post.q16[d] <= post.q50[d] && post.q50[d] <= post.q84[d]);
+        assert!((post.corr_matrix[d][d] - 1.0).abs() < 1e-12);
+        for j in 0..4 {
+            assert!((post.corr_matrix[d][j] - post.corr_matrix[j][d]).abs() < 1e-12);
+            assert!((-1.0..=1.0).contains(&post.corr_matrix[d][j]));
+        }
+    }
+    assert!(post.pivot_redshift_zp.is_finite() && post.pivot_redshift_zp >= 0.0);
+    assert!(post.pivot_w_p.is_finite());
+
+    let csv = format_mcmc_posterior_csv(&post);
+    assert!(csv.starts_with("parameter,mean,std_dev,q16,q50,q84,"));
+    assert_eq!(csv.lines().count(), 5);
+}
+
+#[test]
+fn test_cosmology_distances_and_lcdm_vs_cpl_comparison() {
+    use crate::cosmology::{
+        compute_cosmology_model_comparison, format_cosmo_comparison_csv,
+        format_cosmo_comparison_json, CosmoParams,
+    };
+
+    let lcdm = CosmoParams::default();
+    // Flat LCDM deceleration parameter q0 = 0.5 * Omega_m - Omega_Lambda ~ -0.5275
+    let q0 = lcdm.deceleration_q(0.0);
+    assert!((-0.65..=-0.45).contains(&q0), "Expected accelerating LCDM q0, got {q0}");
+    // Etherington distance duality: D_L(z) = (1 + z)^2 * D_A(z)
+    let z = 1.0;
+    let dl = lcdm.dl_mpc(z);
+    let da = lcdm.da_mpc(z);
+    assert!((dl - (1.0 + z).powi(2) * da).abs() < 1e-6);
+    let lb = lcdm.lookback_time_gyr(1.0);
+    assert!(lb > 7.0 && lb < 8.6, "Expected z=1 lookback time ~7.9 Gyr, got {lb}");
+
+    let cpl = CosmoParams {
+        h0: 67.97,
+        omega_m: 0.307,
+        w0: -0.83,
+        wa: -0.75,
+        ..CosmoParams::default()
+    };
+    let audit = compute_cosmology_model_comparison(&cpl);
+    assert_eq!(audit.rows.len(), 5);
+    assert!(audit.max_wilks_sigma > 0.0);
+    let json = format_cosmo_comparison_json(&audit);
+    assert!(json.contains("\"wilks_preference_sigma\""));
+    let csv = format_cosmo_comparison_csv(&audit);
+    assert_eq!(csv.lines().count(), 6);
+}
